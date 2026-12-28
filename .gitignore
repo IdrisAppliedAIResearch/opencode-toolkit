@@ -1,0 +1,24 @@
+node_modules/
+__pycache__/
+.releases/
+.test-home/
+
+# This PC's settings; each has an example next to it
+settings.json
+tools/browser-policy.json
+tools/research/guidance.txt
+tools/research/settings.json
+
+# Secrets, state and records that belong in the live folders only
+exa-key.dpapi
+scheduled-sessions.json
+logs/
+
+# Names, hosts and addresses that must never be committed (scripts/check-private.mjs)
+.private-words
+
+# Scratch
+*.log
+*.bak*
+.idea/
+.vscode/
