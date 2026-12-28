@@ -29,6 +29,8 @@ description: Use when asked to check a new release of installed software, decide
 
 `__HOME__\llm-control`: `runtimes\<name>-v<ver>\`; launch config `strata-next.json`; profiles `model-profiles.ps1` / `strata-profile.ps1` / `ninfer-profile.ps1`; gateway :8000 → `handoff-router.py` → `llama-swap` → `serve-strata.py` → `strata.exe` (flash-next only; 27B is NInfer). Start/stop via `start-model.ps1` / `stop-model.ps1` / `restart-model.ps1` (ownership in `state\model-owner.json`). Engine log `logs\strata-next.engine.log` is append-only — read the LAST session block. Health: `GET :8000/upstream/<model>/health`.
 
+**OpenCode itself:** after every update, the deletion guard must still be in `__HOME__\.config\opencode\plugins`. If the owner lock is installed (`%LOCALAPPDATA%\owner-lock`), also run `node install\guards.mjs apply` in the folder of its project and restart what it names; `node install\guards.mjs check` must then say "has it" for every part. **DSH,** if it is there too, is customised: a bare `npm install -g @deepseek-ai/dsh@<version>` silently deletes its plugins, the deletion guard among them. Its own `software-update` skill says how to do it.
+
 ## Rules
 
 - No deletions without separate per-item approval (`approved_removal`); never bundle a removal into the upgrade.
