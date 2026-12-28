@@ -1,0 +1,89 @@
+{
+  "_comment": "What the browser tools may do. Copy to browser-policy.json in the tools folder and change it there. It is read once, when the plugin starts, so an agent cannot widen it for itself. Private and local addresses, login pages and the limits are blocked in every mode.",
+  "version": "1",
+  "rollout": {
+    "mode": "enforce"
+  },
+  "egress": {
+    "allowedSchemes": [
+      "http",
+      "https"
+    ],
+    "blockPrivateRanges": true
+  },
+  "domains": {
+    "_comment": "interactive: somebody is watching, so everything is allowed except the deny list. unattended: scheduled runs and workers may only open what is on the allow list. Both count for pages that are opened, not for the pictures and scripts of a page.",
+    "interactive": {
+      "mode": "allow",
+      "deny": [
+        "*bank*",
+        "*banking*",
+        "mail.google.com",
+        "gmail.com",
+        "accounts.google.com",
+        "login.microsoftonline.com",
+        "login.live.com",
+        "account.microsoft.com",
+        "myaccount.google.com",
+        "login.yahoo.com",
+        "office.live.com",
+        "login.salesforce.com"
+      ]
+    },
+    "unattended": {
+      "mode": "deny",
+      "allow": [
+        "github.com",
+        "*.github.com"
+      ],
+      "allowlistOnly": true
+    }
+  },
+  "actions": {
+    "stateChanging": "consent",
+    "critical": "consent",
+    "unattended": {
+      "stateChanging": "deny",
+      "critical": "deny"
+    },
+    "criticalAlwaysGatesInLogOnly": true,
+    "loginWalls": "refuse"
+  },
+  "identity": {
+    "attachToRunningBrowser": false,
+    "profileDir": "C:/Users/you/llm-control/browser-profile",
+    "ephemeralForUnattended": true
+  },
+  "workers": {
+    "_comment": "Workers, known by their model name in lib/policy.mjs, may read pages but not click or type.",
+    "strict": true,
+    "read_only": true,
+    "allowlist_only": false,
+    "consent_path": "deny"
+  },
+  "escalation": {
+    "autoHintAfterFails": 2
+  },
+  "screenshot": {
+    "_comment": "The most pictures that fit into the context window of the session: contextFraction x window / approxImageTokens.",
+    "contextFraction": 0.8,
+    "approxImageTokens": 1000,
+    "defaultMaxImages": 200
+  },
+  "rateLimits": {
+    "navigationsPerMinute": 20,
+    "toolCallsPerMinute": 60,
+    "circuitBreakerDenials": 5,
+    "bucketMaxKeys": 5000
+  },
+  "audit": {
+    "journalDir": "C:/Users/you/llm-control/logs",
+    "chainFile": "browser-journal-chain.jsonl",
+    "retentionDays": 7,
+    "shotsDir": "C:/Users/you/llm-control/logs/browser-shots"
+  },
+  "snapshot": {
+    "textLimit": 6000,
+    "maxElements": 400
+  }
+}

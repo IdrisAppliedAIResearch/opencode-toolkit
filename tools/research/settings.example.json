@@ -1,0 +1,6 @@
+{
+  "_comment": "search_provider: browser or exa. Exa needs a key of your own, see setup-exa.ps1; exa_fallback uses it when the browser search fails.",
+  "search_provider": "browser",
+  "allow_exa": false,
+  "exa_fallback": false
+}

@@ -1,0 +1,12 @@
+{
+  "name": "@idris/browser-tools",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Sandboxed browser engine + security policy for local agents (DSH + OpenCode). Design: research\\20261212-browser-plugin-security-design.md. Engine lives here (machine-local); the DSH adapter is the thin @idris/dsh-browser-tools package in the DSH checkout (imports this engine by file URL - the dsh-research-tools pattern).",
+  "main": "lib/engine.mjs",
+  "dependencies": {
+    "playwright-core": "1.62.1"
+  }
+}
