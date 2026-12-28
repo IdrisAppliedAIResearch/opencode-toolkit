@@ -1,0 +1,10 @@
+{
+  "settings": "settings.json",
+  "fill": "fill",
+  "rename": "rename",
+  "places": [
+    { "from": "opencode", "to": "live.opencode" },
+    { "from": "tools", "to": "live.tools" }
+  ],
+  "then": "Restart OpenCode, and DSH if it uses the tools as well. Skills and instructions are read anew by every session."
+}

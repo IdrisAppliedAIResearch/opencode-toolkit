@@ -1,0 +1,14 @@
+{
+  "live": {
+    "opencode": "C:\\Users\\you\\.config\\opencode",
+    "tools": "C:\\Users\\you\\llm-control"
+  },
+  "fill": {
+    "HOME": "C:\\Users\\you",
+    "HOME_SLASH": "C:/Users/you",
+    "TIME_ZONE": "UTC",
+    "DESKTOP": "desktop",
+    "REPLACE_ALL_PERMISSION_RULES": "false"
+  },
+  "rename": {}
+}
