@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { tool } from '@opencode-ai/plugin';
 import { spawn } from 'node:child_process';
-import { existsSync, lstatSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
+const pathJoin = join;
+
+// owner-lock: while the owner's lock is on, an Allow counts only with Face ID or the password. Off, or not installed: no difference.
+const OWNER_LOCK = pathJoin(process.env.LOCALAPPDATA ?? pathJoin(homedir(), 'AppData', 'Local'), 'owner-lock');
+let ownerLock = null;
+/** The lock's program, or null. It is looked for with each question until it is there, so it may be installed later. */
+const ownersLock = async () => ownerLock ??= await import(pathToFileURL(pathJoin(OWNER_LOCK, 'app', 'lib', 'guard.mjs')).href).then(({ OwnerGuard }) => new OwnerGuard(), () => null);
+/** The lock's program is missing or broken. If the lock is on, or its switch cannot be read, that means no. */
+function ownerLockIsOn() { try { return !/"on"\s*:\s*false/.test(readFileSync(pathJoin(OWNER_LOCK, 'live', 'live.json'), 'utf8')); } catch (error) { return error.code !== 'ENOENT'; } }
 
 // Hard single-target rule: one approved_removal call removes exactly one target
 // (one file, or one folder with -Recurse). Bundled multi-target, wildcard and
@@ -238,7 +248,10 @@ export default async function RemovalApprovals() {
              return `Pre-approved scratch-root deletion: target already absent, nothing removed: ${scratchTarget}`;
            }
            if (!preApproved) {
-             await context.ask({permission:'deletion',patterns:[command],always:[],metadata:{reason,command,directory:context.directory}});
+             const ask = note => context.ask({permission:'deletion',patterns:note ? [command, note] : [command],always:[],metadata:{reason,command,directory:context.directory}});
+             const lock = await ownersLock();
+             if (lock === null) { if (ownerLockIsOn()) throw Error('The owner\'s lock is on, but its program is missing, so nothing can be deleted. The target was not touched.'); await ask(); }
+             else if (await lock.around(command, async ({note}) => { await ask(note); return 'allowed'; }, {signal:context.abort, about:reason}) !== 'allowed') throw Error('It was allowed, but nobody confirmed that with Face ID or the password, so it does not count. The target was not touched. Leave it untouched and continue the remaining authorized work.');
            }
            if(context.abort.aborted) throw Error('Removal cancelled');
            const output = await new Promise((resolve,reject)=>{
