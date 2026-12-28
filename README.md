@@ -62,6 +62,7 @@ The tests install everything into a made-up home folder first, so they test what
 ## Security
 
 - **These are guards, not walls.** The removal check recognises the usual commands and looks at where a path really leads. An agent that can run any command can still find a way around it. Keep backups.
+- **A yes that needs you:** with [owner-lock](https://github.com/IdrisAppliedAIResearch/owner-lock), a removal is only carried out after your Face ID or password.
 - **They ask more and never less.** The plugins add three questions: before a removal, before a click that changes something, and when a worker needs permission. All your own rules stay, "deny" above all.
 - **`REPLACE_ALL_PERMISSION_RULES`** in `settings.json` is `false`. With `true`, the removal plugin replaces all your rules, those of every agent too, with "allow", and only the three questions remain. Even OpenCode's read-only agents may then write. That is for agents that nobody watches and that may do everything else.
 - **The browser policy** is read when OpenCode starts. It blocks private addresses, login pages and password fields in every mode. Text from a page is marked as data, but a model can still be misled by it.
