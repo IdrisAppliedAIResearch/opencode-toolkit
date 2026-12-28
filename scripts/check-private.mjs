@@ -33,7 +33,8 @@ function ownWords() {
     if (folder === path.dirname(folder)) return [];
   }
 }
-const words = ownWords(), allowed = new Set(fs.existsSync('.private-allow') ? lines('.private-allow') : []);
+const PUBLIC = 'idrisappliedairesearch@gmail.com';      // the contact for the commercial license
+const words = ownWords(), allowed = new Set([PUBLIC, ...fs.existsSync('.private-allow') ? lines('.private-allow') : []]);
 const pattern = word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\*$/, '[A-Za-z0-9]*');
 if (words.length) SHAPES['your own word'] = new RegExp(`(?<![A-Za-z0-9])(?:${words.sort((a, b) => b.length - a.length).map(pattern).join('|')})(?![A-Za-z0-9])`, 'gi');
 

@@ -74,6 +74,6 @@ Please report a security problem privately, under *Security* → *Report a vulne
 **Dual licensed** by Idris Applied AI Research:
 
 - [AGPL-3.0-or-later](LICENSE): free, for everyone. If others use your version, also over a network, they must be able to get its source.
-- A [commercial license](COMMERCIAL-LICENSE.md), if you want to keep your changes private.
+- A [commercial license](COMMERCIAL-LICENSE.md), if you want to keep your changes private: write to [idrisappliedairesearch@gmail.com](mailto:idrisappliedairesearch@gmail.com).
 
 Pull requests need a short [agreement](CONTRIBUTING.md#contributor-agreement), so that both licenses can cover them. It uses [Playwright](https://github.com/microsoft/playwright) (Apache-2.0), [linkedom](https://github.com/WebReflection/linkedom) (ISC) and [robots-parser](https://github.com/samclarke/robots-parser) (MIT) from npm, which keep their own licenses. This project has no connection with the makers of OpenCode.

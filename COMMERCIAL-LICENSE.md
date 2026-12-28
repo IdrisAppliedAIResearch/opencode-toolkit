@@ -16,7 +16,7 @@ Without a written agreement with Idris Applied AI Research you have the AGPL, ve
 
 **When you need a commercial license.** When others use your version and you want to keep your changes, or the product around them, private.
 
-**How to get one.** Open an issue called "Commercial license" and say in a sentence what you want to build. Leave out anything confidential; we agree on a private channel there.
+**How to get one.** Write to [idrisappliedairesearch@gmail.com](mailto:idrisappliedairesearch@gmail.com) and say in a sentence what you want to build.
 
 **What it does not cover.** OpenCode itself, Chromium, and the packages in the `package.json` files have licenses of their own. All of them may be used in closed products as well.
 

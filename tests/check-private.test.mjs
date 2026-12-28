@@ -35,6 +35,12 @@ test('harmless text passes', () => {
   assert.equal(check('--staged').status, 0); assert.equal(check().status, 0);
 });
 
+test('the contact for the commercial license is public, and only this address', () => {
+  const contact = join('idrisappliedairesearch', '@', 'gmail.com'); write('a.txt', `Write to ${contact}.`); git('add', '-A');
+  assert.equal(check('--staged').status, 0);
+  write('a.txt', `Write to my.${contact}.`); git('add', '-A'); assert.match(check('--staged').out, /a\.txt:1: e-mail address/);
+});
+
 test('your own words are found in text, file names, pictures, the message and your git name', () => {
   fs.writeFileSync(path.join(top, '.private-words'), '# mine\nZanzibar\n');
   write('zanzibar.txt', 'hello'); write('b.txt', 'to ZANZIBAR'); write('c.png', Buffer.from('\0\0shot of zanzibar\0', 'latin1')); write('d.txt', 'zanzibarland'); git('add', '-A');
