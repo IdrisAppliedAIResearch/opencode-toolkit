@@ -103,7 +103,19 @@ function countTargets(stmt) {
   return { count, wildcard: false, target };
 }
 
+// Characters without a picture of their own, or ones that turn the reading direction around, would show the user another target
+// than the one that goes. A whole emoji may contain some.
+const HIDDEN = /[[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]--[ \t\r\n]]/gv;
+function hiddenCharacters(text) {
+  const found = [...new Set(String(text ?? "").replace(/\p{RGI_Emoji}/gv, "").match(HIDDEN) ?? [])].map((c) => c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"));
+  if (found.length === 0) return null;
+  return "Removal rejected: the command or the reason contains hidden characters (U+" + found.join(", U+") + "), so the user would not see what they are asked about. If one belongs to the name of the target, spell it out, for example: "
+    + "$c=[char]::ConvertFromUtf32(0x" + found[0] + "); Remove-Item -LiteralPath \"C:\\folder\\one$" + "{c}two.txt\"";
+}
+
 function removalViolation(command) {
+  const hidden = hiddenCharacters(command);
+  if (hidden !== null) return hidden;
   const stmts = statements(command).map(s => s.trim()).filter(s => s !== '');
   const verbStmts = stmts.filter(s => DELETE_VERB.test(s));
   if (verbStmts.length === 0) return null;
@@ -239,7 +251,7 @@ export default async function RemovalApprovals() {
           description: 'Request human approval for a removal/deletion, then execute that exact PowerShell command once. Remove exactly one target per command: a single file, or a single folder with -Recurse. Bundled multi-target, wildcard and multi-statement commands are rejected before the approval prompt - split them into separate one-target calls. Single-target deletions inside the pre-approved scratch roots (%LOCALAPPDATA%\\Temp\\opencode and OPENCODE_SCRATCH_ROOTS entries) execute without an interactive prompt; all other deletions ask first. Only use for deletion operations; ordinary work needs no approval.',
          args: {command:tool.schema.string(),reason:tool.schema.string()},
          async execute({command,reason},context) {
-           const violation = removalViolation(command);
+           const violation = removalViolation(command) ?? hiddenCharacters(reason);
            if (violation) throw Error(violation);
            const scratchTarget = explicitTarget(command);
            const preApproved = scratchTarget !== null && inScratchRoots(scratchTarget);
@@ -248,10 +260,10 @@ export default async function RemovalApprovals() {
              return `Pre-approved scratch-root deletion: target already absent, nothing removed: ${scratchTarget}`;
            }
            if (!preApproved) {
-             const ask = note => context.ask({permission:'deletion',patterns:note ? [command, note] : [command],always:[],metadata:{reason,command,directory:context.directory}});
+             const ask = ({note, text}) => context.ask({permission:'deletion',patterns:note ? [text, note] : [command],always:[],metadata:{reason,command:text ?? command,directory:context.directory}});
              const lock = await ownersLock();
-             if (lock === null) { if (ownerLockIsOn()) throw Error('The owner\'s lock is on, but its program is missing, so nothing can be deleted. The target was not touched.'); await ask(); }
-             else if (await lock.around(command, async ({note}) => { await ask(note); return 'allowed'; }, {signal:context.abort, about:reason}) !== 'allowed') throw Error('It was allowed, but nobody confirmed that with Face ID or the password, so it does not count. The target was not touched. Leave it untouched and continue the remaining authorized work.');
+             if (lock === null) { if (ownerLockIsOn()) throw Error('The owner\'s lock is on, but its program is missing, so nothing can be deleted. The target was not touched.'); await ask({}); }
+             else if (await lock.around(/^(?:[a-z]:[\\/]|\\\\)/i.test(scratchTarget ?? '') ? command : {command, workdir:context.directory}, async question => { await ask(question); return 'allowed'; }, {signal:context.abort, about:reason}) !== 'allowed') throw Error('It was allowed, but nobody confirmed that with Face ID or the password, so it does not count. The target was not touched. Leave it untouched and continue the remaining authorized work.');
            }
            if(context.abort.aborted) throw Error('Removal cancelled');
            const output = await new Promise((resolve,reject)=>{
