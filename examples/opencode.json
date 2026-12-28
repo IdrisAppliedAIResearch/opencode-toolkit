@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "C:/Users/you/.config/opencode/post-task-cleanup.md",
+    "C:/Users/you/.config/opencode/visual-qa.md",
+    "C:/Users/you/.config/opencode/terminal-execution-rules.md"
+  ],
+  "model": "local/muse-glimmer",
+  "provider": {
+    "local": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "This PC",
+      "options": { "baseURL": "http://localhost:8000/v1", "includeUsage": true },
+      "models": {
+        "muse-glimmer": { "name": "Muse Glimmer 1.5 30B", "attachment": true, "limit": { "context": 1048576, "input": 1015808, "output": 32768 } }
+      }
+    }
+  },
+  "plugin": [
+    "file:///C:/Users/you/llm-control/plugins/compact-command.mjs"
+  ],
+  "permission": {
+    "deletion": "ask",
+    "worker_approval": "ask",
+    "browser_consent": "ask"
+  }
+}
