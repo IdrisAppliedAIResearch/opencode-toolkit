@@ -10,6 +10,7 @@ Plugins, skills and instructions for [OpenCode](https://opencode.ai), made for l
 | **Browser tools** | A browser of its own for the agent, with a policy, your consent for anything that changes something, and a journal. |
 | **Research tools** | Search, read and render public pages through one shared queue that respects `robots.txt` and blocked pages. |
 | **Delegate** | Gives up to five tasks at once to workers on one local model, and puts the model back afterwards. |
+| **Restart** | The agent has OpenCode, its model or DSH restarted, and goes on in the same session by itself. |
 | **Compact** | `/compact`, and a filter that keeps old reasoning out of the summary. |
 | **Skills** | Scheduled tasks, software updates, a test window with the whole GPU, changing the phone page. |
 | **Instructions** | Commands that cannot hang, cleaning up, looking at a user interface before calling it done. |
@@ -40,6 +41,8 @@ You need Windows, [Node.js](https://nodejs.org) 24, OpenCode 1.18, and Google Ch
 
 3. Copy `tools\browser-policy.example.json` to `~\llm-control\browser-policy.json`, and the two examples in `tools\research` to `~\llm-control\research\guidance.txt` and `settings.json`. Change them there.
 4. Take over what you want from [examples/opencode.json](examples/opencode.json) and restart OpenCode.
+
+**Restart** needs the folder `app/restart` of [desktop-controls](https://github.com/IdrisAppliedAIResearch/desktop-controls) as `~\llm-control\restart`; without it, the plugin offers no tool. Its script `service.ps1` stops and starts things through the page of desktop-controls. If you do not use that, [write your own](https://github.com/IdrisAppliedAIResearch/desktop-controls/blob/main/docs/guide.md#restarting-what-an-agent-runs-on): three verbs are enough. It works for the OpenCode server on port 4096, not for a session in the terminal.
 
 **Delegate** is tied to one setup: it changes the settings of a local model server, restarts it through desktop-controls, and needs a gateway on port 8000 that answers `/handoff/begin`, `register` and `end`. Without them, leave `next27b-handoff.js` out. The skills for software updates and the GPU test window name the scripts that start and stop our models, which are not published. Put yours in.
 

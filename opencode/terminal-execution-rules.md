@@ -22,6 +22,10 @@ Then run `echo $!` to record the PID. Check output with `tail -n 20 /tmp/<name>.
 Never loop or sleep to wait on a background process. Check it once, then move on.
 
 
+RESTARTING WHAT YOU RUN ON (OpenCode itself, the local model, or DSH):
+Use only the tool `restart_service`, with a note for yourself on what to check and do next, then end your turn with one short sentence. The service is restarted from outside, and afterwards you get the outcome and your note in this same session and go on. A stop command, a script or a detached task of your own cuts you off in the middle of a step, and nobody wakes you again.
+
+
 BACKGROUND ON REQUEST:
 If the user asks you to run something in the background (for example a long benchmark while they keep chatting), use the same nohup pattern, tell the user it is running, and report where the log is.
 
