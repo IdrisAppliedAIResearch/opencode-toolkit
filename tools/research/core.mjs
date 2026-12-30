@@ -9,7 +9,7 @@ import { parseHTML } from 'linkedom';
 import robotsParser from 'robots-parser';
 
 const run = promisify(execFile);
-const UA = 'IdrisResearch/1.0';
+const UA = 'LocalResearchTool/1.1';      // says that a program asks, and nothing about whose
 export const fail = (status, detail, extra={}) => ({status, detail, ...extra});
 const timestamp = () => new Date().toISOString();
 const delay = (ms, signal) => new Promise((resolve,reject) => {
@@ -39,6 +39,23 @@ export function retryTime(value, now=Date.now()) {
   const ms=/^\d+(\.\d+)?$/.test(value||'')?Number(value)*1000:Date.parse(value)-now;
   return Number.isFinite(ms)&&ms>=0?Math.max(ms,1000):60000;
 }
+// The text of a page. Code keeps its lines and indentation, a table row is one line, and menus and footers are left out.
+// Extractors that keep only the main article were tried on 2026-12-30: they lost prices, versions and answers.
+export function pageText(document) {
+  for(const node of document.querySelectorAll('script,style,svg,noscript,template'))node.remove();
+  const whole=(document.body?.textContent||'').length;
+  const menus=[...document.querySelectorAll('nav,footer,[role=navigation],[role=contentinfo]')].filter(n=>!n.querySelector('main,article,h1')&&!n.closest('article'));
+  if(menus.reduce((sum,n)=>sum+n.textContent.length,0)<whole*0.7)for(const n of menus)n.remove();      // some sites wrap everything in one
+  const code=[];
+  for(const n of document.querySelectorAll('pre')){code.push(n.textContent.replace(/\s+$/,''));n.textContent=`\n\uE000${code.length-1}\uE000\n`;}
+  for(const n of document.querySelectorAll('tr')){
+    const cells=[...n.children].filter(c=>/^T[DH]$/.test(c.tagName));
+    if(cells.length>1&&!n.querySelector('table')&&!/\uE000/.test(n.textContent))n.textContent='\n'+cells.map(c=>c.textContent.replace(/\s+/g,' ').trim()).join(' | ')+'\n';
+  }
+  for(const n of document.querySelectorAll('p,div,li,br,h1,h2,h3,h4,dt,dd,tr,section'))n.append('\n');
+  return (document.body?.textContent||document.textContent||'').replace(/[ \t\u00a0]+/g,' ').replace(/\n\s*\n/g,'\n\n').trim().replace(/\uE000(\d+)\uE000/g,(_,i)=>'\n```\n'+code[i]+'\n```\n');
+}
+
 export function htmlEvidence(html, url) {
   const {document}=parseHTML(html);
   const title=document.querySelector('title')?.textContent?.trim()||'';
@@ -47,9 +64,7 @@ export function htmlEvidence(html, url) {
     try { const scan=v=>{if(Array.isArray(v))v.forEach(scan);else if(v&&typeof v==='object'){if([v['@type']].flat().includes('JobPosting'))jobs.push(v);if(v['@graph'])scan(v['@graph']);}};scan(JSON.parse(node.textContent)); } catch {}
   }
   const links=[...document.querySelectorAll('a[href]')].map(a=>{try{return {text:a.textContent.trim().slice(0,120),url:new URL(a.getAttribute('href'),url).href};}catch{return null;}}).filter(Boolean).filter(a=>/^https?:/.test(a.url));
-  for(const node of document.querySelectorAll('script,style,svg,noscript'))node.remove();
-  for(const node of document.querySelectorAll('p,div,li,br,h1,h2,h3,tr,section'))node.append('\n');
-  const text=(document.body?.textContent||document.textContent||'').replace(/[ \t]+/g,' ').replace(/\n\s*\n/g,'\n\n').trim();
+  const text=pageText(document);
   const challenge=/just a moment|checking your browser|verify (?:that )?you are human|access denied|captcha/i.test(title+' '+text.slice(0,600));
   return {title,text,jobs,links:links.slice(0,160),challenge};
 }
@@ -80,10 +95,21 @@ export async function loadKey() {
   try {const {stdout}=await run('powershell.exe',['-NoProfile','-NonInteractive','-Command',ps],{windowsHide:true,timeout:10000,maxBuffer:4096});return stdout.trim();}catch{throw Error('The encrypted Exa credential cannot be opened by this Windows account. Run setup-exa.ps1 under the OpenCode account.');}
 }
 
+// The search sources, each a method of Research, and what the agents read about them.
+const SOURCES={keenable:'Keenable',mwmbl:'Mwmbl',exa:'Exa'};
+function leads(list,shape,n) {
+  if(!Array.isArray(list))return fail('invalid_response','the answer has no results');
+  const seen=new Set(),results=[];
+  for(const one of list.map(shape)){
+    if(!/^https?:\/\//.test(one.url||'')||seen.has(one.url))continue;
+    seen.add(one.url);results.push({title:String(one.title||one.url).slice(0,300),url:one.url,...(one.publishedDate?{publishedDate:one.publishedDate}:{}),...(one.text?{text:String(one.text).slice(0,6000)}:{})});
+  }
+  return results.length?{status:'ok',results:results.slice(0,n)}:fail('no_results','nothing found');
+}
 export class Research {
-  constructor({fetcher=fetch,validate=publicURL,key=loadKey,clock=Date.now,spacing=2000,allowRobots=true,browserFactory=null,settings=async()=>({search_provider:'browser',allow_exa:false})}={}) {
+  constructor({fetcher=fetch,validate=publicURL,key=loadKey,clock=Date.now,spacing=2000,allowRobots=true,browserFactory=null,settings=async()=>({allow_exa:false})}={}) {
     Object.assign(this,{fetcher,validate,key,clock,spacing,allowRobots,browserFactory,settings});
-    this.queue=Promise.resolve();this.browserQueue=Promise.resolve();this.cache=new Map();this.robots=new Map();this.blocked=new Map();this.hostWait=new Map();this.inflight=new Map();this.nextSearch=0;this.searchUntil=0;this.browserActive=false;this.exhaustedMonth=null;
+    this.queue=Promise.resolve();this.browserQueue=Promise.resolve();this.cache=new Map();this.robots=new Map();this.blocked=new Map();this.hostWait=new Map();this.inflight=new Map();this.nextSearch=0;this.pauses=new Map();this.browserActive=false;this.exhaustedMonth=null;
     this.counts={search_requests:0,cache_hits:0,search_rate_limits:0,fetches:0,browser_reads:0};
   }
   trim(map,max=128){while(map.size>max)map.delete(map.keys().next().value);}
@@ -103,78 +129,71 @@ export class Research {
     }
     throw Error('Too many redirects');
   }
+  // Asks the sources of settings.json ("search_order") one after the other. The first one with results answers; the
+  // others are its reserve. Every source here lets programs ask. DuckDuckGo turned ours away on 2026-12-30.
   async search(args,signal) {
-    const config=await this.settings();
-    if(config.search_provider==='exa'&&config.allow_exa)return this.exaSearch(args,signal);
     const query=String(args.query||'').trim().replace(/\s+/g,' ');
     if(!query||query.length>2000)return fail('invalid_request','Use a search query of 1–2000 characters');
-    const n=Math.max(1,Math.min(10,Number(args.numResults)||6)),id=JSON.stringify(['browser',query.toLowerCase(),n]);
+    const n=Math.max(1,Math.min(10,Number(args.numResults)||6)),id=JSON.stringify([query.toLowerCase(),n]);
     const saved=this.cache.get(id);
     if(saved&&saved.until>this.clock()){this.counts.cache_hits++;return {...saved.data,cached:true};}
     if(this.inflight.has(id)){this.counts.cache_hits++;return this.inflight.get(id);}
     const job=this.queue.catch(()=>{}).then(async()=>{
-      if(signal?.aborted)return fail('cancelled','Search cancelled');
-      await delay(Math.max(0,this.nextSearch-this.clock()),signal);this.nextSearch=this.clock()+this.spacing;
-      const r=await this.browser('https://duckduckgo.com/?q='+encodeURIComponent(query),signal);
-      if(r.status!=='ok')return {...r,status:r.status==='rate_limited'?'search_rate_limited':r.status,mode:'browser',detail:r.detail||'Browser search did not return readable results. Do not treat this as a failure of the site you look for.'};
-      const seen=new Set(),results=[];
-      for(const link of r.result_links?.length?r.result_links:r.links||[]) {
-        let u;try{u=new URL(link.url);if(u.searchParams.has('uddg'))u=new URL(u.searchParams.get('uddg'));}catch{continue;}
-        if(/(^|\.)(duckduckgo\.com|duck\.ai)$/.test(u.hostname)||!link.text||seen.has(u.href))continue;
-        seen.add(u.href);results.push({title:link.text,url:u.href});
+      const config=await this.settings(),tried=[];
+      const sources=(config.search_order||Object.keys(SOURCES)).filter(name=>SOURCES[name]&&(name!=='exa'||config.allow_exa));
+      for(const name of sources){
+        if(signal?.aborted)return fail('cancelled','Search cancelled');
+        const until=this.pauses.get(name)||0;
+        let result;
+        if(until>this.clock())result=fail('search_rate_limited',SOURCES[name]+' asked for a pause',{retry_at:new Date(until).toISOString()});
+        else try{
+          await delay(Math.max(0,this.nextSearch-this.clock()),signal);this.nextSearch=this.clock()+this.spacing;this.counts.search_requests++;
+          result=await this[name](query,n,signal);
+        }catch(e){if(signal?.aborted)return fail('cancelled','Search cancelled');result=fail('search_unavailable',e.name==='TimeoutError'?'Search timed out':e.message);}
+        if(result.status==='ok'){
+          const answer={status:'ok',mode:name,retrieved_at:timestamp(),cached:false,results:result.results,...(tried.length?{tried}:{}),
+            evidence:(tried.length?SOURCES[name]+' answered in place of '+SOURCES[tried[0].source]+(name==='mwmbl'?'; it is a small index and misses much. ':'. '):'')+'Search results are leads and can be stale. Open the page itself before you quote it.'};
+          this.cache.set(id,{until:this.clock()+900000,data:answer});this.trim(this.cache,64);return answer;
+        }
+        tried.push({source:name,...result});
       }
-      const result={status:results.length?'ok':'no_results',mode:'browser',retrieved_at:r.retrieved_at,cached:false,results:results.slice(0,n),search_page_text:r.text.slice(0,18000),evidence:'Browser search results are discovery leads, not verified current facts. Open each official URL.'};
-      if(results.length){this.cache.set(id,{until:this.clock()+900000,data:result});this.trim(this.cache,64);}return result;
-    }).catch(e=>fail(signal?.aborted?'cancelled':'search_unavailable',e.message));
-    this.queue=job;
-    // Fallback is chained after the browser queue resolves to avoid a queue deadlock.
-    const completed=job.then(async result=>{
-      if(config.allow_exa&&config.exa_fallback&&['search_rate_limited','rate_limited','search_unavailable','browser_error','unreadable','access_challenge','access_denied','login_required','robots_disallowed','robots_unavailable','no_results'].includes(result.status)){
-        const fallback=await this.exaSearch(args,signal);return {...fallback,fallback_from:{provider:'browser',status:result.status}};
-      }
-      return result;
+      if(!tried.length)return fail('search_unavailable','No search source is switched on in settings.json');
+      const failed=tried.filter(t=>t.status!=='no_results'),back=failed.map(t=>t.retry_at).filter(Boolean).sort()[0];
+      if(failed.length<tried.length)return fail('no_results','Nothing found'+(failed.length?', but not every source answered':'')+'. Try other words.',{tried});
+      return fail(failed.length===1?failed[0].status:back?'search_rate_limited':'search_unavailable',failed.map(t=>SOURCES[t.source]+': '+t.detail).join(' | ')+'. This is about the search, not about any website. Go on with addresses you know.',{tried,...(back?{retry_at:back}:{})});
     });
-    this.inflight.set(id,completed);try{return await completed;}finally{this.inflight.delete(id);}
-  }
-  async exaSearch(args,signal) {
-    const query=String(args.query||'').trim().replace(/\s+/g,' ');
-    if(!query||query.length>2000)return fail('invalid_request','Use a search query of 1–2000 characters');
-    const n=Math.max(1,Math.min(10,Number(args.numResults)||6));
-    const id=JSON.stringify(['exa',query.toLowerCase(),n]);
-    const saved=this.cache.get(id);
-    if(saved&&saved.until>this.clock()){this.counts.cache_hits++;return {...saved.data,cached:true};}
-    if(this.inflight.has(id)){this.counts.cache_hits++;return this.inflight.get(id);}
-    const job=this.queue.catch(()=>{}).then(async()=>{
-      if(signal?.aborted)return fail('cancelled','Search cancelled');
-      let secret;try{secret=await this.key();}catch(e){return fail('credential_error',e.message);}
-      const mode=secret?'authenticated':'keyless';
-      if(!secret)return fail('search_auth_missing','No Exa key is configured; automatic fallback is unavailable.');
-      const month=new Date(this.clock()).toISOString().slice(0,7);
-      if(this.exhaustedMonth===month)return fail('free_credits_exhausted','Exa credits/key budget exhausted for this month. No purchase or auto-recharge will be attempted.');
-      // Adding a credential switches to an independent quota immediately.
-      if(this.searchMode!==mode){this.searchMode=mode;this.searchUntil=0;}
-      if(this.searchUntil>this.clock())return fail('search_rate_limited','Shared provider cooldown. Continue with known official URLs; do not retry through other workers.',{retry_at:new Date(this.searchUntil).toISOString(),mode});
-      await delay(Math.max(0,this.nextSearch-this.clock()),signal);
-      this.nextSearch=this.clock()+this.spacing;this.counts.search_requests++;
-      const endpoint=secret?'https://api.exa.ai/search':'https://mcp.exa.ai/mcp';
-      const body=secret?{query,numResults:n,type:'auto',contents:{text:{maxCharacters:6000}}}:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'web_search_exa',arguments:{query,numResults:n,type:'auto',contextMaxCharacters:18000}}};
-      const r=await this.request(endpoint,{signal,method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',...(secret?{'x-api-key':secret}:{})},body:JSON.stringify(body)});
-      if(r.status===402){this.exhaustedMonth=month;return fail('free_credits_exhausted','Exa returned HTTP 402: credits/key budget exhausted. Fallback is paused for this month; no purchase or auto-recharge will be attempted.');}
-      if(r.status===429){this.counts.search_rate_limits++;this.searchUntil=this.clock()+retryTime(r.headers.get('retry-after'),this.clock());return fail('search_rate_limited','Exa quota/rate limit. This is not a block by the site. All workers share the cooldown.',{retry_at:new Date(this.searchUntil).toISOString(),mode});}
-      if(r.status!==200)return fail(r.status===401||r.status===403?'search_auth_error':'search_unavailable','Exa returned HTTP '+r.status,{http_status:r.status,mode});
-      let data;try {data=JSON.parse(r.text);}catch {const line=r.text.split('\n').filter(x=>x.startsWith('data:')).map(x=>{try{return JSON.parse(x.slice(5));}catch{return null;}}).find(x=>x?.result||x?.error);data=line;}
-      if(!data||data.error||data.result?.isError){
-        const detail=JSON.stringify(data||{});
-        if(/rate.?limit|quota|429/i.test(detail)){this.searchUntil=this.clock()+60000;this.counts.search_rate_limits++;return fail('search_rate_limited','Provider reported a quota limit. Shared 60-second cooldown.',{mode});}
-        return fail('search_unavailable','Exa returned an invalid/error response',{mode});
-      }
-      const results=secret?data.results:data.result?.content;
-      if(!Array.isArray(results))return fail('invalid_response','Search response has no results',{mode});
-      const result={status:'ok',mode,retrieved_at:timestamp(),cached:false,evidence:'Discovery leads only. Search text can be stale. Open the official source before quoting it.',results:secret?results.map(x=>({title:x.title,url:x.url,publishedDate:x.publishedDate,text:x.text?.slice(0,6000)})):results};
-      this.cache.set(id,{until:this.clock()+15*60*1000,data:result});this.trim(this.cache,64);return result;
-    }).catch(e=>fail(signal?.aborted?'cancelled':'search_unavailable',e.name==='TimeoutError'?'Search timed out':e.message));
     this.queue=job;this.inflight.set(id,job);
     try{return await job;}finally{this.inflight.delete(id);}
+  }
+  // Too many requests, or no credits left: the source is left alone until then, by every agent.
+  pause(name,ms,status,detail){this.counts.search_rate_limits++;const until=this.clock()+ms;this.pauses.set(name,until);return fail(status,detail,{retry_at:new Date(until).toISOString()});}
+  // https://docs.keenable.ai: open to agents without an account, limited per connection. It stores what is asked.
+  async keenable(query,n,signal) {
+    const r=await this.request('https://api.keenable.ai/v1/search/public',{signal,method:'POST',headers:{'Content-Type':'application/json','X-Keenable-Title':'local-research-tool'},body:JSON.stringify({query,mode:'pro',max_results:n})});
+    if(r.status===429)return this.pause('keenable',retryTime(r.headers.get('retry-after'),this.clock()),'search_rate_limited','too many searches from this connection for now');
+    if(r.status===402)return this.pause('keenable',86400000,'free_credits_exhausted','its free searches are used up; asked again in a day, and nothing is ever bought');
+    if(r.status!==200)return fail('search_unavailable','HTTP '+r.status);
+    return leads(JSON.parse(r.text).results,x=>({title:x.title,url:x.url,publishedDate:x.published_at,text:x.snippet}),n);
+  }
+  // https://github.com/mwmbl/mwmbl: a non-profit, open source index. Small, but independent of any company.
+  async mwmbl(query,n,signal) {
+    const r=await this.request('https://api.mwmbl.org/api/v1/search/?'+new URLSearchParams({s:query}),{signal,headers:{Accept:'application/json'}});
+    if(r.status===429)return this.pause('mwmbl',retryTime(r.headers.get('retry-after'),this.clock()),'search_rate_limited','too many searches from this connection for now');
+    if(r.status!==200)return fail('search_unavailable','HTTP '+r.status);
+    const plain=parts=>(Array.isArray(parts)?parts:[]).map(part=>part.value).join('');
+    return leads(JSON.parse(r.text),x=>({title:plain(x.title),url:x.url,text:plain(x.extract)}),n);
+  }
+  // https://exa.ai, with a key of your own. When its credits are used up, it rests until the next month.
+  async exa(query,n,signal) {
+    const month=new Date(this.clock()).toISOString().slice(0,7);
+    if(this.exhaustedMonth===month)return fail('free_credits_exhausted','its credits are used up for this month; nothing is ever bought');
+    const secret=await this.key();
+    if(!secret)return fail('search_auth_missing','no key is stored');
+    const r=await this.request('https://api.exa.ai/search',{signal,method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json','x-api-key':secret},body:JSON.stringify({query,numResults:n,type:'auto',contents:{text:{maxCharacters:6000}}})});
+    if(r.status===402){this.exhaustedMonth=month;return fail('free_credits_exhausted','its credits are used up for this month; nothing is ever bought');}
+    if(r.status===429)return this.pause('exa',retryTime(r.headers.get('retry-after'),this.clock()),'search_rate_limited','too many searches for now');
+    if(r.status!==200)return fail(r.status===401||r.status===403?'search_auth_error':'search_unavailable','HTTP '+r.status,{http_status:r.status});
+    return leads(JSON.parse(r.text).results,x=>({title:x.title,url:x.url,publishedDate:x.publishedDate,text:x.text}),n);
   }
   async permission(url,signal) {
     const target=await this.validate(url),u=new URL(target),blocked=this.blocked.get(target);
@@ -262,7 +281,7 @@ export class Research {
       finally {if(browser)await browser.close().catch(()=>{});this.browserActive=false;}
     });this.browserQueue=job;return job;
   }
-  async status(){let authenticated=false,error;try{authenticated=!!await this.key();}catch(e){error=e.message;}return {version:1,...await this.settings(),authenticated,credential_error:error,cache_entries:this.cache.size,browser_active:this.browserActive,counts:this.counts,cooldown_until:this.searchUntil>this.clock()?new Date(this.searchUntil).toISOString():null};}
+  async status(){let authenticated=false,error;try{authenticated=!!await this.key();}catch(e){error=e.message;}return {version:2,...await this.settings(),authenticated,credential_error:error,cache_entries:this.cache.size,browser_active:this.browserActive,counts:this.counts,sources_paused:Object.fromEntries([...this.pauses].filter(([,until])=>until>this.clock()).map(([name,until])=>[name,new Date(until).toISOString()])),exa_used_up_for:this.exhaustedMonth};}
 }
 
 // The browser helper runs in a Node child (Bun cannot drive Chrome's debug pipe

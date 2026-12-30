@@ -1,6 +1,5 @@
 {
-  "_comment": "search_provider: browser or exa. Exa needs a key of your own, see setup-exa.ps1; exa_fallback uses it when the browser search fails.",
-  "search_provider": "browser",
-  "allow_exa": false,
-  "exa_fallback": false
+  "_comment": "search_order: the sources, asked one after the other until one has results. keenable and mwmbl need no account. exa needs a key of your own (setup-exa.ps1) and allow_exa: true. They store what is asked.",
+  "search_order": ["keenable", "mwmbl", "exa"],
+  "allow_exa": false
 }

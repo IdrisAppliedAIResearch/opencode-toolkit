@@ -42,7 +42,7 @@ export default async function ResearchTools() {
   };
   return {
     'tool.definition':async(input,output)=>{
-      if(input.toolID==='websearch')output.description='Deprecated: use research_search instead for shared browser-first discovery.';
+      if(input.toolID==='websearch')output.description='Deprecated: use research_search instead.';
       if(input.toolID==='webfetch')output.description='Deprecated: use research_fetch, research_browser or career_jobs instead.';
     },
     'experimental.chat.system.transform':async(_,output)=>{
@@ -55,7 +55,7 @@ export default async function ResearchTools() {
       if(input.tool==='webfetch')throw Error('Use research_fetch for known URLs, career_jobs for Workday, or research_browser for JavaScript pages. These return explicit evidence/access status.');
     },
     tool:{
-      research_search:tool({description:'Search using on-demand local Chrome/DuckDuckGo first, with a shared queue/cache across workers. Asks Exa when that fails, if this fallback is switched on, and stops when the credits there are used up. Results are leads, not verified current facts. Blocks by a site are not bypassed.',args:{query:tool.schema.string(),numResults:tool.schema.number().int().min(1).max(10).optional()},execute:wrap((a,s)=>shared.search(a,s))}),
+      research_search:tool({description:'Search the web. Asks Keenable, then Mwmbl, then Exa: the first one with results answers. Queue and cache are shared across workers. Never put anything private into a query (names, addresses, e-mail, keys, file paths, project names): the sources store it. Results are leads and can be stale, so open the page before you quote it. Nothing is ever bought.',args:{query:tool.schema.string(),numResults:tool.schema.number().int().min(1).max(10).optional()},execute:wrap((a,s)=>shared.search(a,s))}),
       research_fetch:tool({description:'Read a known public URL directly, without AI paraphrasing. Returns text, links, JSON-LD job postings, timestamp and exact access/error category. Obeys robots and shares access-block/cooldown memory.',args:{url:tool.schema.string()},execute:wrap((a,s)=>shared.page(a.url,s))}),
       research_browser:tool({description:'Read a JavaScript-rendered public page in an invisible on-demand browser. Starts and closes its own browser for each request; no external debug port needed. Use for JS shells, not to bypass 401/403/robots/challenges. Returns rendered text and links; cannot log in, click Apply or submit forms.',args:{url:tool.schema.string()},execute:wrap((a,s)=>shared.browser(a.url,s))}),
       career_jobs:tool({description:'Read an actual employer-linked Workday board or posting URL. Board: optional query/offset; detail: exact posting URL. Uses correct tenant, POST pagination, jobDescription and canApply. Other sites return direct HTML/JSON evidence and links for portal discovery. Never guess board tokens or location slugs.',args:{url:tool.schema.string(),query:tool.schema.string().optional(),offset:tool.schema.number().int().min(0).max(1000).optional()},execute:wrap((a,s)=>shared.career(a,s))}),

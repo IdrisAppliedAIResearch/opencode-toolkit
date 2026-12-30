@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 
 const {Research,workdayURLs,workdayJob,htmlEvidence,httpFailure,retryTime,publicAddress}=await import(pathToFileURL(homedir()).href+'/llm-control/research/core.mjs');
 const response=(data,status=200,headers={})=>new Response(typeof data==='string'?data:JSON.stringify(data),{status,headers:{'content-type':'application/json',...headers}});
-const make=options=>new Research({validate:async u=>u,key:async()=> 'test-key',spacing:0,allowRobots:false,settings:async()=>({search_provider:'exa',allow_exa:true}),...options});
+const make=options=>new Research({validate:async u=>u,key:async()=> 'test-key',spacing:0,allowRobots:false,settings:async()=>({search_order:['exa'],allow_exa:true}),...options});
 test('concurrent worker queries share one request and cached evidence',async()=>{
  let calls=0;const r=make({fetcher:async()=>{calls++;await new Promise(r=>setTimeout(r,20));return response({results:[{url:'https://example.com',text:'Lead'}]});}});
  const all=await Promise.all(Array.from({length:4},()=>r.search({query:'  Tea pots  '})));
@@ -17,7 +17,7 @@ test('different queries are serialized',async()=>{
 });
 test('429 creates shared cooldown; no workers hit provider during it',async()=>{
  let calls=0,now=100000;const r=make({clock:()=>now,fetcher:async()=>{calls++;return response({},429,{'retry-after':'120'});}});
- const all=await Promise.all(['a','b','c','d'].map(query=>r.search({query})));assert.equal(calls,1);assert.ok(all.every(x=>x.status==='search_rate_limited'));assert.equal(r.searchUntil,220000);
+ const all=await Promise.all(['a','b','c','d'].map(query=>r.search({query})));assert.equal(calls,1);assert.ok(all.every(x=>x.status==='search_rate_limited'));assert.equal(r.pauses.get('exa'),220000);
  now=221000;await r.search({query:'e'});assert.equal(calls,2);
 });
 test('failed searches are not cached as successful results; auth error is no block by the site',async()=>{
@@ -59,22 +59,46 @@ test('private targets, error codes, and cancelled requests',async()=>{
  assert.equal(publicAddress('8.8.8.8'),true);assert.equal(httpFailure(422),'invalid_request');assert.equal(httpFailure(410),'gone');
  const r=make({fetcher:()=>{throw Error('must not fetch')}});assert.equal((await r.search({query:'x'},AbortSignal.abort())).status,'cancelled');
 });
-test('browser search succeeds without any Exa request',async()=>{
- const r=make({settings:async()=>({search_provider:'browser',allow_exa:true,exa_fallback:true}),fetcher:()=>{throw Error('No API request expected');}});
- r.browser=async()=>({status:'ok',retrieved_at:'now',text:'Search leads',result_links:[{text:'Official page',url:'https://example.com/job'}]});
- const result=await r.search({query:'tea'});assert.equal(result.mode,'browser');assert.equal(r.counts.search_requests,0);
+const all=['keenable','mwmbl','exa'],many=(fetcher,extra={},options={})=>make({settings:async()=>({search_order:all,allow_exa:true,...extra}),fetcher,...options});
+const who=url=>all.find(name=>new URL(url).hostname.includes(name));
+const good={keenable:{results:[{title:'K',url:'https://k.example/',snippet:'short',published_at:'2026-12-01'}]},mwmbl:[{title:[{value:'M'},{value:'w'}],extract:[{value:'some '},{value:'text'}],url:'https://m.example/'}],exa:{results:[{title:'E',url:'https://e.example/',text:'long'}]}};
+test('the first source answers, and the others are not asked',async()=>{
+ const asked=[];const r=many(async(url,options)=>{asked.push(who(url));assert.match(options.headers['User-Agent'],/^LocalResearchTool/);return response(good[who(url)]);});
+ const result=await r.search({query:'tea',numResults:3});assert.deepEqual(asked,['keenable']);assert.equal(result.mode,'keenable');assert.deepEqual(result.results,[{title:'K',url:'https://k.example/',publishedDate:'2026-12-01',text:'short'}]);assert.equal(result.tried,undefined);
 });
-test('four workers share browser failure and one authenticated fallback without deadlock',async()=>{
- let browserCalls=0,exaCalls=0;const r=make({settings:async()=>({search_provider:'browser',allow_exa:true,exa_fallback:true}),fetcher:async()=>{exaCalls++;return response({results:[{url:'https://example.com/job'}]});}});
- r.browser=async()=>{browserCalls++;return failBrowser();};
- function failBrowser(){return {status:'browser_error',detail:'test unavailable'};}
- const results=await Promise.all(Array.from({length:4},()=>r.search({query:'tea'})));assert.equal(browserCalls,1);assert.equal(exaCalls,1);assert.ok(results.every(x=>x.mode==='authenticated'));assert.equal(results[0].fallback_from.status,'browser_error');
+test('one after the other takes over, says so, and four workers share it',async()=>{
+ const asked=[];const r=many(async url=>{asked.push(who(url));return who(url)==='keenable'?response({},500):response(good[who(url)]);});
+ const results=await Promise.all(Array.from({length:4},()=>r.search({query:'tea'})));assert.deepEqual(asked,['keenable','mwmbl']);
+ assert.deepEqual(results[0].results,[{title:'Mw',url:'https://m.example/',text:'some text'}]);assert.equal(results[0].tried[0].source,'keenable');assert.match(results[0].evidence,/Mwmbl answered in place of Keenable; it is a small index/);
+});
+test('a source that asks for a pause gets it, and is asked again afterwards',async()=>{
+ let now=100000;const asked=[];const r=many(async url=>{asked.push(who(url));return who(url)==='keenable'&&now<200000?response({},429,{'retry-after':'60'}):response(good[who(url)]);},{},{clock:()=>now});
+ assert.equal((await r.search({query:'a'})).mode,'mwmbl');assert.equal((await r.search({query:'b'})).mode,'mwmbl');assert.deepEqual(asked,['keenable','mwmbl','mwmbl']);assert.ok((await r.status()).sources_paused.keenable);
+ now=200000;assert.equal((await r.search({query:'c'})).mode,'keenable');assert.deepEqual((await r.status()).sources_paused,{});
+});
+test('nothing found is told apart from nobody answering; a broken answer counts as a failure',async()=>{
+ const empty={keenable:{results:[]},mwmbl:[],exa:{results:[]}};
+ assert.equal((await many(async url=>response(empty[who(url)])).search({query:'x'})).status,'no_results');
+ const partly=await many(async url=>who(url)==='mwmbl'?response([]):response({},503)).search({query:'x'});assert.equal(partly.status,'no_results');assert.match(partly.detail,/not every source answered/);
+ const none=await many(async()=>response('<html>')).search({query:'x'});assert.equal(none.status,'search_unavailable');assert.equal(none.tried.length,3);
+});
+test('only http(s) addresses, each once, and no more than asked for',async()=>{
+ const results=['https://a.example/','javascript:alert(1)','https://a.example/','https://b.example/','https://c.example/'].map(url=>({title:'t',url}));
+ assert.deepEqual((await many(async()=>response({results})).search({query:'x',numResults:2})).results.map(x=>x.url),['https://a.example/','https://b.example/']);
 });
 test('free credit exhaustion stops fallback calls until next month',async()=>{
  let calls=0,now=Date.UTC(2026,9,2);const r=make({clock:()=>now,fetcher:async()=>{calls++;return response({},402);}});
  assert.equal((await r.search({query:'a'})).status,'free_credits_exhausted');assert.equal((await r.search({query:'b'})).status,'free_credits_exhausted');assert.equal(calls,1);
  now=Date.UTC(2026,10,1);await r.search({query:'c'});assert.equal(calls,2);
 });
-test('no fallback when disabled or cancelled',async()=>{
- const r=make({settings:async()=>({search_provider:'browser',allow_exa:false,exa_fallback:true}),fetcher:()=>{throw Error('API must not run')}});r.browser=async()=>({status:'browser_error'});assert.equal((await r.search({query:'x'})).status,'browser_error');
+test('Exa is asked only when it is allowed; cancelled means nobody is asked',async()=>{
+ const asked=[];const r=many(async url=>{asked.push(who(url));return response({},500);},{allow_exa:false});assert.equal((await r.search({query:'x'})).status,'search_unavailable');assert.deepEqual(asked,['keenable','mwmbl']);
+ const late=new AbortController(),stopped=many(async()=>{late.abort();throw Error('aborted');});assert.equal((await stopped.search({query:'y'},late.signal)).status,'cancelled');
+});
+test('the text of a page: code as it is, one line per table row, no menus', () => {
+ const page=body=>htmlEvidence(`<html><head><title>T</title></head><body>${body}</body></html>`,'https://a.example/').text;
+ const text=page('<nav><a href="/x">Home</a> <a href="/y">Shop</a></nav><main><h1>Guide</h1><pre>def f():\n    if x:\n        return 1\n</pre><table><tr><th>Plan</th><th>Price</th></tr><tr><td>Small</td><td>$5 \n a month</td></tr></table><p>Long enough to be the page itself.</p></main><footer>Imprint</footer>');
+ assert.match(text,/```\ndef f\(\):\n    if x:\n        return 1\n```/);assert.match(text,/Plan \| Price/);assert.match(text,/Small \| \$5 a month/);assert.doesNotMatch(text,/Shop|Imprint/);
+ assert.match(page('<nav>'+'<p>All of the content is in here.</p>'.repeat(9)+'</nav><p>x</p>'),/All of the content/,'a site that wraps everything in a menu');
+ assert.match(page('<nav><h1>Title in a menu</h1></nav><p>text</p>'),/Title in a menu/);
 });

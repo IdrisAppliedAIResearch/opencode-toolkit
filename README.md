@@ -69,7 +69,7 @@ The tests install everything into a made-up home folder first, so they test what
 - **They ask more and never less.** The plugins add three questions: before a removal, before a click that changes something, and when a worker needs permission. All your own rules stay, "deny" above all.
 - **`REPLACE_ALL_PERMISSION_RULES`** in `settings.json` is `false`. With `true`, the removal plugin replaces all your rules, those of every agent too, with "allow", and only the three questions remain. Even OpenCode's read-only agents may then write. That is for agents that nobody watches and that may do everything else.
 - **The browser policy** is read when OpenCode starts. It blocks private addresses, login pages and password fields in every mode. Text from a page is marked as data, but a model can still be misled by it.
-- A search goes to DuckDuckGo, or to [Exa](https://exa.ai) if you allow it and give it a key.
+- **A search leaves your PC.** It goes to [Keenable](https://docs.keenable.ai/data-privacy) first, a company that lets agents search without an account and stores the queries. If it does not answer, [Mwmbl](https://github.com/mwmbl/mwmbl) is asked, an open source index, and then [Exa](https://exa.ai) if you allow it and give it a key. The order is yours: `search_order` in `settings.json`. Opening a page asks the site itself, under the name `LocalResearchTool`.
 
 Please report a security problem privately, under *Security* → *Report a vulnerability*.
 
