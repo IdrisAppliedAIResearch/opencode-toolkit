@@ -53,6 +53,7 @@ npm install --ignore-scripts
 git config core.hooksPath .githooks   # once: check every commit for secrets and private details
 npm test                              # everything, about 15 seconds
 npm test -- browser --live            # also opens a page in a real browser
+node --test tests/browser-live.mjs tests/browser-attacks.mjs   # every attack that has ever worked, about 3 minutes
 ```
 
 The tests install everything into a made-up home folder first, so they test what you will run.
@@ -68,7 +69,7 @@ The tests install everything into a made-up home folder first, so they test what
 - **A yes that needs you:** with [owner-lock](https://github.com/IdrisAppliedAIResearch/owner-lock), a removal is only carried out after your Face ID or password.
 - **They ask more and never less.** The plugins add three questions: before a removal, before a click that changes something, and when a worker needs permission. All your own rules stay, "deny" above all.
 - **`REPLACE_ALL_PERMISSION_RULES`** in `settings.json` is `false`. With `true`, the removal plugin replaces all your rules, those of every agent too, with "allow", and only the three questions remain. Even OpenCode's read-only agents may then write. That is for agents that nobody watches and that may do everything else.
-- **The browser policy** is read when OpenCode starts. It blocks private addresses, login pages and password fields in every mode. Text from a page is marked as data, but a model can still be misled by it.
+- **The browser policy** is read when OpenCode starts. In every mode it blocks private addresses and password fields. The browser has no way out of its own: everything goes through a small proxy that looks up each name itself, so that redirects, preloading and WebRTC cannot get past it either. Every session has an empty browser. Text from a page is marked as data, but a model can still be misled by it.
 - **A search leaves your PC.** It goes to [Keenable](https://docs.keenable.ai/data-privacy) first, a company that lets agents search without an account and stores the queries. If it does not answer, [Mwmbl](https://github.com/mwmbl/mwmbl) is asked, an open source index, and then [Exa](https://exa.ai) if you allow it and give it a key. The order is yours: `search_order` in `settings.json`. Opening a page asks the site itself, under the name `LocalResearchTool`.
 
 Please report a security problem privately, under *Security* → *Report a vulnerability*.

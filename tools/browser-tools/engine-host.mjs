@@ -24,7 +24,7 @@
 import { createInterface } from "node:readline";
 import { createEngine, EngineError } from "./lib/engine.mjs";
 
-const engine = await createEngine({ journalLabel: "opencode", profileSuffix: "opencode" });
+const engine = await createEngine({ journalLabel: "opencode" });
 
 let seq = 0;
 const nextId = () => "h" + (++seq);
@@ -52,7 +52,7 @@ function approvalBridge(callToken) {
 
 const METHODS = {
 	browser_open: (sess, args, callToken) => engine.navigate(sess, args, { approval: approvalBridge(callToken) }),
-	browser_snapshot: (sess) => engine.snapshot(sess),
+	browser_snapshot: (sess, args) => engine.snapshot(sess, args),
 	browser_act: (sess, args, callToken) => engine.act(sess, args, { approval: approvalBridge(callToken) }),
 	browser_find: (sess, args) => engine.find(sess, args),
 	browser_extract: (sess) => engine.extract(sess),

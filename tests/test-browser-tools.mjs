@@ -110,7 +110,7 @@ console.log("\n[core] rate buckets / breaker / escalation / digests");
 	cb.noteSuccess();
 	check("breaker resets on success", !cb.open);
 	check("screenshotDecision single cap (no soft/hard tiers)", screenshotDecision(0, 16) === "ok" && screenshotDecision(15, 16) === "ok" && screenshotDecision(16, 16) === "refuse");
-	const txt = buildSnapshotText({ url: "http://x/", title: "t", mode: "DATA", items: [{ ref: "@e1", role: "link", name: "go", href: "http://x/" }], text: "hello", counters: { screenshotCount: 2 }, hint: "h" });
+	const txt = buildSnapshotText({ url: "http://x/", title: "t", mode: "VISION", items: [{ ref: "@e1", role: "link", name: "go", href: "http://x/" }], text: "hello", counters: { screenshotCount: 2 }, hint: "h" });
 	check("snapshot text carries UNTRUSTED marker + refs + counter", txt.includes("UNTRUSTED DATA") && txt.includes("[@e1]") && txt.includes("vision escalations this session: 2") && txt.includes("HINT: h"));
 	check("canonical/digest key-order independent", digestOf({ a: 1, b: 2 }) === digestOf({ b: 2, a: 1 }));
 }
@@ -313,7 +313,7 @@ console.log("\n[engine] consent gates + login walls (fake page)");
 	const okResult = await eng.act(s, { ref: "@e1" }, { approval: async () => "approved", resolve: fakeResolve });
 	check("submit with approval executes, returns fresh snapshot", okResult.status === "ok" && okResult.snapshot.includes("UNTRUSTED DATA"));
 	// password / login wall: refused, never gated
-	s.page = fakePage({ ...submitBtn, tag: "input", type: "password" });
+	s.page = fakePage({ ...submitBtn, tag: "input", type: "password" }); s.refsOf = null;
 	await checkThrows("password field -> login-wall refusal", () => eng.act(s, { ref: "@e1", action: "fill", value: "x" }), "login-wall");
 	// unattended: gated actions deny instantly (no card, no stall)
 	const u = eng.getSession("c2", { posture: "unattended" });
@@ -330,7 +330,7 @@ console.log("\n[engine] consent gates + login walls (fake page)");
 	lo.page = fakePage(submitBtn);
 	const loResult = await engLO.act(lo, { ref: "@e1" }, { resolve: fakeResolve });
 	check("log-only: STATE_CHANGING proceeds without card (would-gate)", loResult.status === "ok");
-	lo.page = fakePage({ ...submitBtn, tag: "input", type: "password" });
+	lo.page = fakePage({ ...submitBtn, tag: "input", type: "password" }); lo.refsOf = null;
 	await checkThrows("log-only: CRITICAL still gates (no channel -> fail closed)", () => engLO.act(lo, { ref: "@e1", action: "fill", value: "x" }), "login-wall");
 	// screenshot cap is context-derived (theoretical max images at the compaction
 	// mark) and degrades gracefully; no page needed at the cap
@@ -423,7 +423,7 @@ console.log("\n[adapter] OpenCode browser-tools.js");
 		// node host instead. Labels/suffixes live in the host.
 		check("opencode adapter hosts the engine out of process (node host, no in-process createEngine)", src.includes("ENGINE_HOST") && src.includes("callHost") && !src.includes("createEngine"));
 		const hostSrc = readFileSync(HOME + "/llm-control/browser-tools/engine-host.mjs", "utf8");
-		check("engine host uses per-surface journal label + profile suffix", hostSrc.includes("journalLabel: \"opencode\"") && hostSrc.includes("profileSuffix: \"opencode\""));
+		check("engine host uses a journal label of its own", hostSrc.includes("journalLabel: \"opencode\""));
 		check("engine host exposes the approval reverse-channel", hostSrc.includes("method: \"approval\"") && hostSrc.includes("callToken"));
 		// stage-5 scheduled-session tagging (2026-12-12): registry read + posture ratchet
 		check("opencode reads the scheduled-session registry (stage-5)", src.includes("SCHEDULED_REGISTRY") && src.includes("isScheduledSession"));

@@ -11,11 +11,10 @@
 //      + a malicious in-page fetch attempt at the internal gateway)
 // Run: npm test. Sections A-F need no browser. G starts one and opens example.com, so it only runs with --live.
 import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 
-const BASE = pathToFileURL(join(homedir(), "llm-control/browser-tools/lib")).href + "/";
+const BASE = new URL("../tools/browser-tools/lib/", import.meta.url).href;
 const { loadPolicy, egressCheck, domainDecision, matchHostPattern, ipIsPrivate } = await import(BASE + "policy.mjs");
 const { classifyElement, buildSnapshotText, destructiveUrlPath, CLASS_RANK } = await import(BASE + "core.mjs");
 const { createEngine } = await import(BASE + "engine.mjs");

@@ -2,6 +2,7 @@
 //   npm test               all of them
 //   npm test browser       only the files with this word in their name
 //   npm test -- --live     also the parts that open example.com in a real browser
+// The shared browser needs a real Chromium for minutes: node --test tests/browser-live.mjs tests/browser-attacks.mjs
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +26,7 @@ for (const folder of ['llm-control/logs', 'tmp', 'AppData/Local']) fs.mkdirSync(
 
 const env = { ...process.env, HOME, USERPROFILE: HOME, APPDATA: at('AppData/Roaming'), LOCALAPPDATA: at('AppData/Local'), TEMP: at('tmp'), TMP: at('tmp') };
 let failed = 0;
-for (const name of fs.readdirSync(import.meta.dirname).filter(name => /^(test-|browser-|.*\.test\.)/.test(name) && (!words.length || words.some(word => name.includes(word))))) {
+for (const name of fs.readdirSync(import.meta.dirname).filter(name => /^(test-|browser-(?!live|attacks)|.*\.test\.)/.test(name) && (!words.length || words.some(word => name.includes(word))))) {
   const args = name.endsWith('.py') ? ['python', [path.join('tests', name)]] : [process.execPath, [...name.includes('.test.') ? ['--test'] : [], path.join('tests', name), ...live && name === 'browser-abuse.mjs' ? ['--live'] : []]];
   const { status, stdout, stderr } = spawnSync(...args, { cwd: ROOT, env, encoding: 'utf8', timeout: 300_000 });
   if (status) failed++;
