@@ -96,6 +96,12 @@ export class Live {
 		this.tabs.push(tab); this.paint(tab);
 		page.on("close", () => this.gone(tab));
 		page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) { if (frame.url().startsWith("chrome-error:")) void this.engine.failed(this.sess, page); if (page === this.sess.page) { this.trips++; this.moved(); } this.publish(); } });
+		page.on("response", (answer) => {
+			// Some sites let no automated browser in, whoever sits in front of it. Then people are offered their own one.
+			try { if (!answer.request().isNavigationRequest() || answer.frame() !== page.mainFrame()) return; } catch { return; }      // a service worker has no frame
+			const refused = [403, 429].includes(answer.status()) || answer.headers()["cf-mitigated"] === "challenge";
+			if (refused !== (tab.refused === true)) { tab.refused = refused; this.publish(); }
+		});
 		page.on("domcontentloaded", () => this.settle());
 		page.on("load", () => this.settle());
 		page.on("dialog", (dialog) => { void this.question(dialog, page).catch(() => {}); });
@@ -149,7 +155,7 @@ export class Live {
 		const active = this.tabs.find((tab) => tab.page === this.sess.page), address = (page) => { try { const url = page.url(); return url === "about:blank" || url.startsWith("chrome-error:") ? "" : (problemOf(url)?.u ?? wordsOf(url) ?? url).slice(0, 2000); } catch { return ""; } };
 		return {
 			phase: this.phase, ...(this.error ? { error: this.error } : {}), ...(active ? { tab: active.id } : {}),
-			tabs: this.tabs.map((tab) => ({ id: tab.id, title: tab.title ?? "", url: address(tab.page) })),
+			tabs: this.tabs.map((tab) => ({ id: tab.id, title: tab.title ?? "", url: address(tab.page), ...(tab.refused ? { refused: true } : {}) })),
 			loading: this.loading, canGoBack: this.history.back, canGoForward: this.history.forward,
 			width: this.size.width, height: this.size.height, agent: this.busy > 0, ...(this.waiting ? { waiting: this.waiting } : {}),
 		};

@@ -612,7 +612,7 @@ export async function createEngine({ policyPath, journal, consent, journalLabel 
 			domainMode: dd.mode, url: sess.url, posture: sess.posture, strict: sess.strict,
 		});
 		sess.breaker.noteSuccess();
-		return resultFor(sess, snap, { status: "ok", url: sess.url, ...(sess.answered >= 400 ? { http: sess.answered, note: "the website answered with an error or refuses this browser; do not repeat it, use another source or browser_wait if a person can solve it" } : {}) });
+		return resultFor(sess, snap, { status: "ok", url: sess.url, ...(sess.answered >= 400 ? { http: sess.answered, note: [403, 429].includes(sess.answered) ? "this website lets no automated browser in, also not when a person signs in here. Do not try again. Say so, give the person the link to open in their own browser, and find what you need elsewhere, for example by searching the web" : "the website answered with an error; do not repeat it, use another source" } : {}) });
 	}
 
 	async function snapshot(sess, { seconds } = {}) {

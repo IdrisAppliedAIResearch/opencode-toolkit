@@ -21,6 +21,7 @@ const PAGES = {
 	"/ask": `<title>Ask</title><button id=b onclick="document.title=confirm('Really delete?')?'Yes':'No'" style="position:absolute;left:20px;top:20px;width:100px;height:40px">Delete</button>`,
 	"/pop": `<title>Opener</title><button onclick="window.open('/next')" style="position:absolute;left:20px;top:20px;width:100px;height:40px">Open</button><a id=out target=_blank style="position:absolute;left:20px;top:100px">Closed site</a><script>out.href='http://127.0.0.2:'+location.port+'/next'</script>`,
 	"/spin": `<title>Spin</title><style>@keyframes r{to{transform:rotate(1turn)}}div{width:200px;height:200px;background:conic-gradient(red,blue);animation:r 1s linear infinite}</style><div></div>`,
+	"/no": `<title>Access Denied</title><p>You do not have permission</p><a href="/next" style="position:absolute;left:40px;top:160px">Next page</a>`,
 	"/cookie": `<title>Cookie</title><script>document.title=document.cookie||'none';document.cookie='signed=in'</script>`,
 };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -28,7 +29,7 @@ const until = async (check, what, ms = 6000) => { for (const end = Date.now() + 
 let server, base, dir, engine, count = 0;
 
 before(async () => {
-	server = http.createServer((q, r) => { const page = PAGES[new URL(q.url, "http://x").pathname]; r.writeHead(page ? 200 : 404, { "content-type": "text/html" }); r.end(page ? "<!doctype html>" + page : ""); }).listen(0);
+	server = http.createServer((q, r) => { const page = PAGES[new URL(q.url, "http://x").pathname]; r.writeHead(q.url.startsWith("/no") ? 403 : page ? 200 : 404, { "content-type": "text/html" }); r.end(page ? "<!doctype html>" + page : ""); }).listen(0);
 	await new Promise((done) => server.once("listening", done)); base = `http://127.0.0.1:${server.address().port}`;
 	dir = mkdtempSync(join(tmpdir(), "live-test-"));
 	writeFileSync(join(dir, "policy.json"), JSON.stringify({ version: "test", rollout: { mode: "enforce" }, egress: { blockPrivateRanges: false }, domains: { interactive: { mode: "allow", deny: ["127.0.0.2"] } }, actions: { stateChanging: "consent" }, rateLimits: { navigationsPerMinute: 500, toolCallsPerMinute: 500, circuitBreakerDenials: 50 }, audit: { journalDir: dir, chainFile: "chain.jsonl", shotsDir: join(dir, "shots") } }));
@@ -120,6 +121,11 @@ test("a page that does not open says why, for people and for the agent", async (
 	const dead = "http://127.0.0.1:1/x", s = await scene("/"); await assert.rejects(engine.navigate(s.sess, { url: dead }), { code: "navigation-failed" }); await until(() => s.state().tabs[0].title === "Not opened", "the page"); assert.equal(s.state().tabs[0].url, dead, "its own address"); assert.equal(await s.page().evaluate(() => document.querySelector("a").href), dead);
 	s.say({ type: "reload" }); await sleep(400); assert.equal(s.state().tabs[0].url, dead, "tries the same address again"); s.say({ type: "go", address: base + "/" }); await until(() => s.state().tabs[0].title === "Start", "another page"); await s.page().evaluate((to) => { document.querySelector("a").href = to; }, dead); s.say({ type: "tap", x: 60, y: 168, count: 1 }); await until(() => s.state().tabs[0].title === "Not opened", "after a dead link"); assert.match(await s.page().evaluate(() => document.body.innerText), /does not answer|did not open/);
 	s.say({ type: "go", address: "http://nothing-here.invalid/" }); await sleep(1500); assert.ok(s.last("notice") || s.state().tabs[0].title === "Not opened"); s.leave();
+});
+
+test("a site that lets no automated browser in: people and agent are told, until another page is there", async () => {
+	const s = await scene("/no"); assert.equal(s.opened.http, 403); assert.match(s.opened.note, /own browser/); await until(() => s.state().tabs[0].refused === true, "people are told");
+	assert.equal(s.state().tabs[0].url, base + "/no"); s.say({ type: "tap", x: 60, y: 168, count: 1 }); await until(() => s.state().tabs[0].title === "Next", "the next page"); assert.equal(s.state().tabs[0].refused, undefined, "that one is fine"); assert.equal((await engine.navigate(s.sess, { url: base + "/" })).note, undefined); s.leave();
 });
 
 test("a site that is closed to agents opens for a person, in this conversation only", async () => {
